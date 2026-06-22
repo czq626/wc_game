@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>英汉单词消消乐 WebGL 原型</title>
+  <style>
+    :root {
+      --ink: #163047;
+      --muted: #5f7488;
+      --paper: #fffaf0;
+      --line: #d9c8a6;
+      --accent: #1f9f8b;
+      --accent-2: #f0a33a;
+      --danger: #d94a4a;
+      --ok: #36a86d;
+      --panel: rgba(255, 250, 240, 0.92);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(255, 214, 102, 0.32), transparent 28%),
+        radial-gradient(circle at 90% 8%, rgba(98, 198, 181, 0.28), transparent 26%),
+        linear-gradient(135deg, #f7efe1 0%, #e9f5ef 48%, #f8ead2 100%);
+      font-family: "Trebuchet MS", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    #game {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      touch-action: manipulation;
+    }
+
+    .hud {
+      position: fixed;
+      left: 50%;
+      top: max(12px, env(safe-area-inset-top));
+      width: min(1280px, calc(100vw - 48px));
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: minmax(560px, 1fr) auto;
+      align-items: start;
+      gap: 18px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .panel {
+      border: 2px solid rgba(98, 70, 38, 0.18);
+      border-radius: 22px;
+      background: var(--panel);
+      box-shadow: 0 16px 40px rgba(93, 69, 34, 0.14);
+      backdrop-filter: blur(10px);
+    }
+
+    .top-card {
+      min-height: 86px;
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .title {
+      margin: 0;
+      font-size: clamp(22px, 2.6vw, 32px);
+      line-height: 1.1;
+      letter-spacing: 0.02em;
+    }
+
+    .subtitle {
+      margin: 7px 0 0;
+      color: var(--muted);
+      font-size: clamp(13px, 1.35vw, 16px);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(5, 86px);
+      gap: 8px;
+    }
+
+    .stat {
+      min-width: 0;
+      padding: 8px 6px;
+      border-radius: 16px;
+      background: #ffffffb8;
+      border: 1px dashed rgba(88, 70, 39, 0.24);
+      text-align: center;
+    }
+
+    .stat span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .stat strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 18px;
+    }
+
+    .side-card {
+      width: 340px;
+      padding: 14px;
+      pointer-events: auto;
+    }
+
+    .control-group {
+      padding-top: 2px;
+    }
+
+    .control-group + .control-group {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed rgba(88, 70, 39, 0.18);
+    }
+
+    .stage-title {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: var(--muted);
+    }
+
+    .version-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      max-height: 246px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .stage-grid::-webkit-scrollbar { width: 6px; }
+    .stage-grid::-webkit-scrollbar-thumb { background: rgba(31, 159, 139, 0.36); border-radius: 999px; }
+
+    button {
+      min-height: 44px;
+      border: 0;
+      border-radius: 15px;
+      color: var(--ink);
+      background: #fff5df;
+      box-shadow: inset 0 0 0 1px rgba(98, 70, 38, 0.16);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 180ms ease, background 180ms ease, box-shadow 180ms ease;
+    }
+
+    .stage-grid button {
+      min-height: 39px;
+      border-radius: 13px;
+      font-size: 15px;
+    }
+
+    .version-grid button {
+      min-height: 40px;
+      border-radius: 13px;
+      font-size: 15px;
+    }
+
+    button:hover, button:focus-visible {
+      outline: none;
+      background: #ffe3a8;
+      box-shadow: inset 0 0 0 2px rgba(31, 159, 139, 0.42), 0 8px 20px rgba(77, 58, 30, 0.12);
+    }
+
+    button.active {
+      color: #fff;
+      background: var(--accent);
+      box-shadow: 0 10px 24px rgba(31, 159, 139, 0.24);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .actions button:last-child {
+      background: #f9c56f;
+    }
+
+    .control-group:last-of-type .actions {
+      grid-template-columns: 1fr;
+    }
+
+    .message {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: min(820px, calc(100vw - 24px));
+      transform: translateX(-50%);
+      padding: 14px 18px;
+      text-align: center;
+      font-size: clamp(15px, 2vw, 20px);
+      font-weight: 800;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .learn-note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 15px;
+      color: var(--muted);
+      background: #ffffff9e;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 820px) {
+      .hud {
+        grid-template-columns: 1fr;
+      }
+
+      .top-card {
+        min-height: auto;
+        grid-template-columns: 1fr;
+        padding: 12px;
+      }
+
+      .stats {
+        grid-template-columns: repeat(5, 1fr);
+      }
+
+      .stat {
+        min-width: 0;
+        padding: 6px 4px;
+      }
+
+      .stat strong {
+        font-size: 15px;
+      }
+
+      .side-card {
+        width: 100%;
+        padding: 10px;
+      }
+
+      .stage-grid, .actions {
+        grid-template-columns: repeat(5, 1fr);
+      }
+
+      .actions button:last-child {
+        grid-column: span 2;
+      }
+
+      .learn-note {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="英汉双向翻译匹配 WebGL 游戏画布"></canvas>
+
+  <section class="hud" aria-label="游戏状态面板">
+    <div class="panel top-card">
+      <div>
+        <h1 class="title">英汉单词消消乐</h1>
+        <p id="modeText" class="subtitle">英译汉、汉译英双向匹配，正确配对即可消除。</p>
+      </div>
+      <div class="stats" aria-label="关卡数据">
+        <div class="stat"><span>教材</span><strong id="versionText">人教版</strong></div>
+        <div class="stat"><span>年级</span><strong id="stageText">一年级</strong></div>
+        <div class="stat"><span>目标</span><strong id="targetText">0/8</strong></div>
+        <div class="stat"><span>正确率</span><strong id="accuracyText">100%</strong></div>
+        <div class="stat"><span>连击</span><strong id="comboText">0</strong></div>
+      </div>
+    </div>
+
+    <aside class="panel side-card" aria-label="控制面板">
+      <div class="control-group">
+        <p class="stage-title">教材版本</p>
+        <div class="version-grid">
+          <button data-version="pep" class="active">人教版</button>
+          <button data-version="jj">冀教版</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <p class="stage-title">年级词库</p>
+        <div class="stage-grid">
+          <button data-grade="k_small">小班</button>
+          <button data-grade="k_middle">中班</button>
+          <button data-grade="k_large">大班</button>
+          <button data-grade="g1" class="active">一年级</button>
+          <button data-grade="g2">二年级</button>
+          <button data-grade="g3">三年级</button>
+          <button data-grade="g4">四年级</button>
+          <button data-grade="g5">五年级</button>
+          <button data-grade="g6">六年级</button>
+          <button data-grade="m1">初一</button>
+          <button data-grade="m2">初二</button>
+          <button data-grade="m3">初三</button>
+          <button data-grade="h1">高一</button>
+          <button data-grade="h2">高二</button>
+          <button data-grade="h3">高三</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <p class="stage-title">辅助功能</p>
+        <div class="actions">
+          <button id="hintBtn">提示</button>
+          <button id="soundBtn">发音</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <p class="stage-title">关卡操作</p>
+        <div class="actions">
+          <button id="resetBtn">重新开局</button>
+        </div>
+      </div>
+      <div class="learn-note" id="learnNote">当前词库按年级教材常见词组织：幼儿园偏启蒙认知，小学偏生活校园词，初高中加入短语、抽象词和阅读高频词。</div>
+    </aside>
+  </section>
+
+  <div id="message" class="panel message">先点击一张英文卡，再点击对应中文卡。</div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("game");
+      const gl = canvas.getContext("webgl", { alpha: true, antialias: true });
+      if (!gl) {
+        document.getElementById("message").textContent = "当前浏览器不支持 WebGL，请更换浏览器后再试。";
+        return;
+      }
+
+      const gradeNames = {
+        k_small: "小班", k_middle: "中班", k_large: "大班",
+        g1: "一年级", g2: "二年级", g3: "三年级", g4: "四年级", g5: "五年级", g6: "六年级",
+        m1: "初一", m2: "初二", m3: "初三", h1: "高一", h2: "高二", h3: "高三"
+      };
+
+      const versionNames = {
+        pep: "人教版",
+        jj: "冀教版"
+      };
+
+      const wordBank = {
+        k_small: [
+          ["red", "红色", "颜色"], ["blue", "蓝色", "颜色"], ["yellow", "黄色", "颜色"], ["cat", "猫", "动物"],
+          ["dog", "狗", "动物"], ["fish", "鱼", "动物"], ["apple", "苹果", "水果"], ["banana", "香蕉", "水果"],
+          ["eye", "眼睛", "身体"], ["hand", "手", "身体"], ["one", "一", "数字"], ["two", "二", "数字"]
+        ],
+        k_middle: [
+          ["green", "绿色", "颜色"], ["black", "黑色", "颜色"], ["white", "白色", "颜色"], ["bird", "鸟", "动物"],
+          ["rabbit", "兔子", "动物"], ["duck", "鸭子", "动物"], ["orange", "橙子", "水果"], ["pear", "梨", "水果"],
+          ["nose", "鼻子", "身体"], ["mouth", "嘴巴", "身体"], ["three", "三", "数字"], ["four", "四", "数字"]
+        ],
+        k_large: [
+          ["teacher", "老师", "校园"], ["student", "学生", "校园"], ["school", "学校", "校园"], ["bag", "书包", "校园"],
+          ["milk", "牛奶", "食物"], ["water", "水", "食物"], ["bread", "面包", "食物"], ["cake", "蛋糕", "食物"],
+          ["happy", "开心的", "情绪"], ["sad", "难过的", "情绪"], ["five", "五", "数字"], ["six", "六", "数字"]
+        ],
+        g1: [
+          ["book", "书", "学校"], ["pen", "钢笔", "学校"], ["pencil", "铅笔", "学校"], ["desk", "课桌", "学校"],
+          ["chair", "椅子", "学校"], ["father", "父亲", "家庭"], ["mother", "母亲", "家庭"], ["sister", "姐妹", "家庭"],
+          ["brother", "兄弟", "家庭"], ["run", "跑", "动作"], ["jump", "跳", "动作"], ["drink", "喝", "动作"]
+        ],
+        g2: [
+          ["window", "窗户", "教室"], ["door", "门", "教室"], ["ruler", "尺子", "文具"], ["eraser", "橡皮", "文具"],
+          ["face", "脸", "身体"], ["head", "头", "身体"], ["leg", "腿", "身体"], ["arm", "胳膊", "身体"],
+          ["sing", "唱歌", "动作"], ["dance", "跳舞", "动作"], ["draw", "画画", "动作"], ["read", "阅读", "动作"]
+        ],
+        g3: [
+          ["breakfast", "早餐", "生活"], ["lunch", "午餐", "生活"], ["dinner", "晚餐", "生活"], ["weather", "天气", "自然"],
+          ["sunny", "晴朗的", "天气"], ["cloudy", "多云的", "天气"], ["rainy", "下雨的", "天气"], ["warm", "温暖的", "天气"],
+          ["friend", "朋友", "人物"], ["family", "家庭", "家庭"], ["music", "音乐", "课程"], ["science", "科学", "课程"]
+        ],
+        g4: [
+          ["library", "图书馆", "校园"], ["computer", "电脑", "科技"], ["homework", "作业", "学习"], ["subject", "科目", "学习"],
+          ["hospital", "医院", "地点"], ["restaurant", "餐馆", "地点"], ["station", "车站", "地点"], ["cinema", "电影院", "地点"],
+          ["strong", "强壮的", "形容词"], ["quiet", "安静的", "形容词"], ["clever", "聪明的", "形容词"], ["healthy", "健康的", "形容词"]
+        ],
+        g5: [
+          ["usually", "通常", "频率"], ["always", "总是", "频率"], ["sometimes", "有时", "频率"], ["never", "从不", "频率"],
+          ["travel", "旅行", "活动"], ["holiday", "假期", "生活"], ["ticket", "票", "出行"], ["museum", "博物馆", "地点"],
+          ["delicious", "美味的", "形容词"], ["interesting", "有趣的", "形容词"], ["beautiful", "美丽的", "形容词"], ["special", "特别的", "形容词"]
+        ],
+        g6: [
+          ["future", "未来", "时间"], ["dream", "梦想", "抽象词"], ["planet", "行星", "自然"], ["space", "太空", "自然"],
+          ["protect", "保护", "动词"], ["collect", "收集", "动词"], ["finish", "完成", "动词"], ["remember", "记得", "动词"],
+          ["because", "因为", "连词"], ["before", "在……之前", "时间"], ["after", "在……之后", "时间"], ["during", "在……期间", "时间"]
+        ],
+        m1: [
+          ["important", "重要的", "形容词"], ["different", "不同的", "形容词"], ["difficult", "困难的", "形容词"], ["popular", "受欢迎的", "形容词"],
+          ["decide", "决定", "动词"], ["practice", "练习", "动词"], ["interest", "兴趣", "名词"], ["habit", "习惯", "名词"],
+          ["look after", "照顾", "短语"], ["get up", "起床", "短语"], ["be good at", "擅长", "短语"], ["a lot of", "许多", "短语"]
+        ],
+        m2: [
+          ["experience", "经历", "名词"], ["environment", "环境", "名词"], ["competition", "比赛", "名词"], ["population", "人口", "名词"],
+          ["improve", "提高", "动词"], ["communicate", "交流", "动词"], ["continue", "继续", "动词"], ["understand", "理解", "动词"],
+          ["instead of", "代替", "短语"], ["as soon as", "一……就", "短语"], ["take care of", "照顾", "短语"], ["in order to", "为了", "短语"]
+        ],
+        m3: [
+          ["attention", "注意", "名词"], ["knowledge", "知识", "名词"], ["decision", "决定", "名词"], ["ability", "能力", "名词"],
+          ["require", "需要", "动词"], ["influence", "影响", "动词"], ["support", "支持", "动词"], ["succeed", "成功", "动词"],
+          ["valuable", "有价值的", "形容词"], ["necessary", "必要的", "形容词"], ["private", "私人的", "形容词"], ["successful", "成功的", "形容词"]
+        ],
+        h1: [
+          ["culture", "文化", "抽象词"], ["society", "社会", "抽象词"], ["advantage", "优势", "抽象词"], ["challenge", "挑战", "抽象词"],
+          ["assume", "假设", "阅读高频"], ["affect", "影响", "阅读高频"], ["benefit", "益处", "阅读高频"], ["approach", "方法", "阅读高频"],
+          ["significant", "重要的", "形容词"], ["traditional", "传统的", "形容词"], ["available", "可获得的", "形容词"], ["local", "当地的", "形容词"]
+        ],
+        h2: [
+          ["analyze", "分析", "学术词"], ["evaluate", "评价", "学术词"], ["establish", "建立", "学术词"], ["identify", "识别", "学术词"],
+          ["evidence", "证据", "阅读高频"], ["factor", "因素", "阅读高频"], ["function", "功能", "阅读高频"], ["resource", "资源", "阅读高频"],
+          ["educate", "教育", "派生词"], ["education", "教育", "派生词"], ["educational", "教育的", "派生词"], ["effective", "有效的", "形容词"]
+        ],
+        h3: [
+          ["phenomenon", "现象", "阅读高频"], ["consequence", "结果", "阅读高频"], ["circumstance", "情况", "阅读高频"], ["strategy", "策略", "阅读高频"],
+          ["contribute", "贡献", "动词"], ["demonstrate", "证明", "动词"], ["maintain", "维持", "动词"], ["obtain", "获得", "动词"],
+          ["essential", "必要的", "形容词"], ["complex", "复杂的", "形容词"], ["potential", "潜在的", "形容词"], ["individual", "个人的", "形容词"]
+        ]
+      };
+
+      const jjWordBank = {
+        k_small: [["red", "红色", "颜色"], ["yellow", "黄色", "颜色"], ["dog", "狗", "动物"], ["duck", "鸭子", "动物"], ["apple", "苹果", "水果"], ["cake", "蛋糕", "食物"], ["eye", "眼睛", "身体"], ["ear", "耳朵", "身体"], ["one", "一", "数字"], ["two", "二", "数字"], ["mom", "妈妈", "家庭"], ["dad", "爸爸", "家庭"]],
+        k_middle: [["blue", "蓝色", "颜色"], ["green", "绿色", "颜色"], ["cat", "猫", "动物"], ["bird", "鸟", "动物"], ["orange", "橙子", "水果"], ["milk", "牛奶", "食物"], ["nose", "鼻子", "身体"], ["mouth", "嘴巴", "身体"], ["three", "三", "数字"], ["four", "四", "数字"], ["boy", "男孩", "人物"], ["girl", "女孩", "人物"]],
+        k_large: [["school", "学校", "校园"], ["teacher", "老师", "校园"], ["class", "班级", "校园"], ["bag", "书包", "校园"], ["bread", "面包", "食物"], ["water", "水", "食物"], ["happy", "开心的", "情绪"], ["angry", "生气的", "情绪"], ["five", "五", "数字"], ["six", "六", "数字"], ["hello", "你好", "问候"], ["goodbye", "再见", "问候"]],
+        g1: [["hello", "你好", "问候"], ["name", "名字", "人物"], ["friend", "朋友", "人物"], ["teacher", "老师", "校园"], ["book", "书", "学校"], ["pencil", "铅笔", "文具"], ["desk", "课桌", "教室"], ["chair", "椅子", "教室"], ["father", "父亲", "家庭"], ["mother", "母亲", "家庭"], ["open", "打开", "动作"], ["close", "关闭", "动作"]],
+        g2: [["window", "窗户", "教室"], ["door", "门", "教室"], ["blackboard", "黑板", "教室"], ["crayon", "蜡笔", "文具"], ["head", "头", "身体"], ["face", "脸", "身体"], ["foot", "脚", "身体"], ["arm", "胳膊", "身体"], ["sing", "唱歌", "动作"], ["draw", "画画", "动作"], ["write", "写", "动作"], ["listen", "听", "动作"]],
+        g3: [["morning", "早晨", "时间"], ["afternoon", "下午", "时间"], ["evening", "晚上", "时间"], ["breakfast", "早餐", "生活"], ["lunch", "午餐", "生活"], ["supper", "晚餐", "生活"], ["sunny", "晴朗的", "天气"], ["windy", "有风的", "天气"], ["cloudy", "多云的", "天气"], ["rainy", "下雨的", "天气"], ["music", "音乐", "课程"], ["art", "美术", "课程"]],
+        g4: [["library", "图书馆", "校园"], ["playground", "操场", "校园"], ["computer", "电脑", "科技"], ["homework", "作业", "学习"], ["street", "街道", "地点"], ["park", "公园", "地点"], ["shop", "商店", "地点"], ["hospital", "医院", "地点"], ["strong", "强壮的", "形容词"], ["quiet", "安静的", "形容词"], ["young", "年轻的", "形容词"], ["old", "年老的", "形容词"]],
+        g5: [["usually", "通常", "频率"], ["often", "经常", "频率"], ["sometimes", "有时", "频率"], ["never", "从不", "频率"], ["trip", "旅行", "活动"], ["holiday", "假期", "生活"], ["ticket", "票", "出行"], ["train", "火车", "出行"], ["delicious", "美味的", "形容词"], ["interesting", "有趣的", "形容词"], ["easy", "容易的", "形容词"], ["hard", "困难的", "形容词"]],
+        g6: [["future", "未来", "时间"], ["dream", "梦想", "抽象词"], ["earth", "地球", "自然"], ["space", "太空", "自然"], ["protect", "保护", "动词"], ["save", "节约", "动词"], ["remember", "记得", "动词"], ["forget", "忘记", "动词"], ["before", "在……之前", "时间"], ["after", "在……之后", "时间"], ["because", "因为", "连词"], ["though", "虽然", "连词"]],
+        m1: [["important", "重要的", "形容词"], ["different", "不同的", "形容词"], ["favorite", "最喜欢的", "形容词"], ["popular", "受欢迎的", "形容词"], ["decide", "决定", "动词"], ["practice", "练习", "动词"], ["interest", "兴趣", "名词"], ["habit", "习惯", "名词"], ["look for", "寻找", "短语"], ["get up", "起床", "短语"], ["be good at", "擅长", "短语"], ["a pair of", "一双", "短语"]],
+        m2: [["experience", "经历", "名词"], ["environment", "环境", "名词"], ["competition", "比赛", "名词"], ["population", "人口", "名词"], ["improve", "提高", "动词"], ["communicate", "交流", "动词"], ["continue", "继续", "动词"], ["compare", "比较", "动词"], ["instead of", "代替", "短语"], ["as long as", "只要", "短语"], ["take care of", "照顾", "短语"], ["in fact", "事实上", "短语"]],
+        m3: [["attention", "注意", "名词"], ["knowledge", "知识", "名词"], ["choice", "选择", "名词"], ["ability", "能力", "名词"], ["require", "需要", "动词"], ["influence", "影响", "动词"], ["support", "支持", "动词"], ["avoid", "避免", "动词"], ["valuable", "有价值的", "形容词"], ["necessary", "必要的", "形容词"], ["private", "私人的", "形容词"], ["certain", "确定的", "形容词"]],
+        h1: [["culture", "文化", "抽象词"], ["society", "社会", "抽象词"], ["challenge", "挑战", "抽象词"], ["opportunity", "机会", "抽象词"], ["assume", "假设", "阅读高频"], ["affect", "影响", "阅读高频"], ["benefit", "益处", "阅读高频"], ["approach", "方法", "阅读高频"], ["significant", "重要的", "形容词"], ["traditional", "传统的", "形容词"], ["available", "可获得的", "形容词"], ["specific", "具体的", "形容词"]],
+        h2: [["analyze", "分析", "学术词"], ["evaluate", "评价", "学术词"], ["establish", "建立", "学术词"], ["identify", "识别", "学术词"], ["evidence", "证据", "阅读高频"], ["factor", "因素", "阅读高频"], ["function", "功能", "阅读高频"], ["resource", "资源", "阅读高频"], ["educate", "教育", "派生词"], ["education", "教育", "派生词"], ["educational", "教育的", "派生词"], ["efficient", "高效的", "形容词"]],
+        h3: [["phenomenon", "现象", "阅读高频"], ["consequence", "结果", "阅读高频"], ["circumstance", "情况", "阅读高频"], ["strategy", "策略", "阅读高频"], ["contribute", "贡献", "动词"], ["demonstrate", "证明", "动词"], ["maintain", "维持", "动词"], ["obtain", "获得", "动词"], ["essential", "必要的", "形容词"], ["complex", "复杂的", "形容词"], ["potential", "潜在的", "形容词"], ["independent", "独立的", "形容词"]]
+      };
+
+      const versionWordBanks = {
+        pep: wordBank,
+        jj: jjWordBank
+      };
+
+      const state = {
+        version: "pep",
+        stage: "g1",
+        modeIndex: 0,
+        target: 8,
+        matched: 0,
+        attempts: 0,
+        correct: 0,
+        combo: 0,
+        selected: null,
+        cards: [],
+        textures: [],
+        messageTimer: 0,
+        hintPair: null
+      };
+
+      let audioContext = null;
+
+      const modeList = ["英译汉", "汉译英", "混合匹配"];
+      const colors = {
+        en: [0.98, 0.74, 0.32, 1],
+        cn: [0.30, 0.72, 0.65, 1],
+        selected: [1.0, 0.92, 0.48, 1],
+        matched: [0.74, 0.84, 0.78, 0.35],
+        wrong: [0.92, 0.30, 0.30, 1],
+        hint: [0.45, 0.58, 0.96, 1]
+      };
+
+      const vertexShader = createShader(gl.VERTEX_SHADER, `
+        attribute vec2 a_position;
+        attribute vec2 a_texcoord;
+        uniform vec2 u_resolution;
+        varying vec2 v_texcoord;
+        void main() {
+          vec2 zeroToOne = a_position / u_resolution;
+          vec2 clip = zeroToOne * 2.0 - 1.0;
+          gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
+          v_texcoord = a_texcoord;
+        }
+      `);
+
+      const fragmentShader = createShader(gl.FRAGMENT_SHADER, `
+        precision mediump float;
+        uniform sampler2D u_texture;
+        uniform vec4 u_tint;
+        varying vec2 v_texcoord;
+        void main() {
+          vec4 tex = texture2D(u_texture, v_texcoord);
+          gl_FragColor = tex * u_tint;
+        }
+      `);
+
+      const program = createProgram(vertexShader, fragmentShader);
+      const positionLocation = gl.getAttribLocation(program, "a_position");
+      const texcoordLocation = gl.getAttribLocation(program, "a_texcoord");
+      const resolutionLocation = gl.getUniformLocation(program, "u_resolution");
+      const textureLocation = gl.getUniformLocation(program, "u_texture");
+      const tintLocation = gl.getUniformLocation(program, "u_tint");
+      const positionBuffer = gl.createBuffer();
+      const texcoordBuffer = gl.createBuffer();
+      const whiteTexture = createSolidTexture(255, 255, 255, 255);
+
+      function createShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(shader));
+        }
+        return shader;
+      }
+
+      function createProgram(vs, fs) {
+        const p = gl.createProgram();
+        gl.attachShader(p, vs);
+        gl.attachShader(p, fs);
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(p));
+        }
+        return p;
+      }
+
+      function createSolidTexture(r, g, b, a) {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([r, g, b, a]));
+        setTextureParams();
+        return texture;
+      }
+
+      function setTextureParams() {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      }
+
+      function createTextTexture(card) {
+        const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+        const off = document.createElement("canvas");
+        off.width = Math.floor(280 * dpr);
+        off.height = Math.floor(168 * dpr);
+        const ctx = off.getContext("2d");
+        ctx.scale(dpr, dpr);
+        roundRect(ctx, 6, 6, 268, 156, 24);
+        const gradient = ctx.createLinearGradient(0, 0, 280, 168);
+        if (card.type === "en") {
+          gradient.addColorStop(0, "#fff2bc");
+          gradient.addColorStop(1, "#ffd27a");
+        } else {
+          gradient.addColorStop(0, "#d9fff4");
+          gradient.addColorStop(1, "#91decd");
+        }
+        ctx.fillStyle = gradient;
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = card.type === "en" ? "#cc8740" : "#298a7f";
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.52)";
+        roundRect(ctx, 22, 20, 236, 36, 18);
+        ctx.fill();
+        ctx.fillStyle = card.type === "en" ? "#8a5418" : "#1f665e";
+        ctx.font = "700 18px Trebuchet MS, Microsoft YaHei, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(card.type === "en" ? "ENGLISH" : "中文释义", 140, 45);
+        ctx.fillStyle = "#183047";
+        ctx.font = `${card.text.length > 12 ? "700 25px" : "800 34px"} Trebuchet MS, Microsoft YaHei, sans-serif`;
+        wrapText(ctx, card.text, 140, 96, 220, 32);
+        ctx.fillStyle = "#5f7488";
+        ctx.font = "600 16px Trebuchet MS, Microsoft YaHei, sans-serif";
+        ctx.fillText(card.topic, 140, 142);
+
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+        setTextureParams();
+        return texture;
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+        const chars = text.includes(" ") ? text.split(" ") : Array.from(text);
+        let line = "";
+        const lines = [];
+        chars.forEach((part) => {
+          const test = text.includes(" ") ? `${line}${part} ` : `${line}${part}`;
+          if (ctx.measureText(test).width > maxWidth && line) {
+            lines.push(line.trim());
+            line = text.includes(" ") ? `${part} ` : part;
+          } else {
+            line = test;
+          }
+        });
+        lines.push(line.trim());
+        const startY = y - ((lines.length - 1) * lineHeight) / 2;
+        lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, x, startY + i * lineHeight));
+      }
+
+      function shuffle(list) {
+        const arr = list.slice();
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function startGame(stage = state.stage) {
+        state.stage = stage;
+        state.modeIndex = (state.modeIndex + 1) % modeList.length;
+        state.target = stage.startsWith("k_") ? 6 : stage.startsWith("h") ? 10 : 8;
+        state.matched = 0;
+        state.attempts = 0;
+        state.correct = 0;
+        state.combo = 0;
+        state.selected = null;
+        state.hintPair = null;
+        state.textures.forEach((texture) => gl.deleteTexture(texture));
+        state.textures = [];
+        const sourceBank = versionWordBanks[state.version][stage] || versionWordBanks.pep[stage];
+        const words = shuffle(sourceBank).slice(0, state.target);
+        const cards = [];
+        words.forEach((item, index) => {
+          const pair = `${state.version}-${stage}-${index}`;
+          cards.push({ pair, type: "en", text: item[0], topic: item[2], matched: false, wrongUntil: 0, hintUntil: 0 });
+          cards.push({ pair, type: "cn", text: item[1], topic: item[2], matched: false, wrongUntil: 0, hintUntil: 0 });
+        });
+        state.cards = shuffle(cards);
+        state.cards.forEach((card) => {
+          card.texture = createTextTexture(card);
+          state.textures.push(card.texture);
+        });
+        updateLayout();
+        setMessage(`当前为${versionNames[state.version]} ${gradeNames[stage]}词库：${modeList[state.modeIndex]}模式。`);
+        updateHud();
+      }
+
+      function getAudioContext() {
+        if (!audioContext) {
+          const AudioCtor = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtor) return null;
+          audioContext = new AudioCtor();
+        }
+        if (audioContext.state === "suspended") audioContext.resume();
+        return audioContext;
+      }
+
+      function playTone(frequency, startTime, duration, gainValue, type = "sine") {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, startTime);
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.exponentialRampToValueAtTime(gainValue, startTime + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+        oscillator.start(startTime);
+        oscillator.stop(startTime + duration + 0.02);
+      }
+
+      function playCorrectSound() {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        playTone(523.25, now, 0.11, 0.08, "sine");
+        playTone(659.25, now + 0.08, 0.12, 0.075, "sine");
+        playTone(783.99, now + 0.16, 0.16, 0.065, "triangle");
+      }
+
+      function playWrongSound() {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        playTone(220, now, 0.16, 0.075, "sawtooth");
+        playTone(164.81, now + 0.09, 0.18, 0.055, "triangle");
+      }
+
+      function updateLayout() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const topPad = w < 820 ? 245 : 128;
+        const bottomPad = 88;
+        const sidePad = Math.max(14, Math.min(58, w * 0.05));
+        const hudW = Math.min(1280, w - 48);
+        const hudCenter = w / 2;
+        const hudLeft = hudCenter - hudW / 2;
+        const sidePanelStart = hudLeft + hudW - 340;
+        const playableLeft = w >= 820 ? Math.max(sidePad, sidePanelStart - 930) : sidePad;
+        const playableRight = w >= 820 ? Math.max(playableLeft + 680, sidePanelStart - 44) : w - sidePad;
+        const playableW = playableRight - playableLeft;
+        const cols = w < 560 ? 4 : w < 920 ? 4 : Math.max(4, Math.min(5, Math.floor(playableW / 176)));
+        const rows = Math.ceil(state.cards.length / cols);
+        const areaW = playableW;
+        const areaH = h - topPad - bottomPad;
+        const gap = Math.max(8, Math.min(16, areaW * 0.018));
+        const cardWByWidth = Math.min((areaW - gap * (cols - 1)) / cols, 168);
+        const cardWByHeight = ((areaH - gap * (rows - 1)) / rows) / 0.62;
+        const cardW = Math.max(96, Math.min(cardWByWidth, cardWByHeight));
+        const cardH = cardW * 0.62;
+        const gridW = cardW * cols + gap * (cols - 1);
+        const gridH = cardH * rows + gap * (rows - 1);
+        const startX = playableLeft + Math.max(0, (areaW - gridW) / 2);
+        const startY = topPad + Math.max(0, (areaH - gridH) / 2);
+        state.cards.forEach((card, index) => {
+          const c = index % cols;
+          const r = Math.floor(index / cols);
+          const rowCount = Math.min(cols, state.cards.length - r * cols);
+          const rowW = rowCount * cardW + Math.max(0, rowCount - 1) * gap;
+          const rowOffset = (gridW - rowW) / 2;
+          card.x = startX + rowOffset + c * (cardW + gap);
+          card.y = startY + r * (cardH + gap);
+          card.w = cardW;
+          card.h = cardH;
+        });
+      }
+
+      function resize() {
+        const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+        const width = Math.floor(window.innerWidth * dpr);
+        const height = Math.floor(window.innerHeight * dpr);
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+          canvas.style.width = `${window.innerWidth}px`;
+          canvas.style.height = `${window.innerHeight}px`;
+        }
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        updateLayout();
+      }
+
+      function drawRect(x, y, w, h, texture, tint) {
+        const dpr = canvas.width / canvas.clientWidth;
+        const x1 = x * dpr;
+        const y1 = y * dpr;
+        const x2 = (x + w) * dpr;
+        const y2 = (y + h) * dpr;
+        gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x1, y1, x2, y1, x1, y2, x1, y2, x2, y1, x2, y2]), gl.STREAM_DRAW);
+        gl.enableVertexAttribArray(positionLocation);
+        gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, texcoordBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(texcoordLocation);
+        gl.vertexAttribPointer(texcoordLocation, 2, gl.FLOAT, false, 0, 0);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform1i(textureLocation, 0);
+        gl.uniform4fv(tintLocation, tint);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      function render(now) {
+        resize();
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(program);
+        gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+        drawNotebookBackground();
+        state.cards.forEach((card) => {
+          if (card.matched) return;
+          drawRect(card.x + 4, card.y + 7, card.w, card.h, whiteTexture, [0.36, 0.28, 0.18, 0.14]);
+          let tint = [1, 1, 1, 1];
+          if (state.selected === card) tint = [1.08, 1.02, 0.86, 1];
+          if (card.wrongUntil > now) tint = [1.05, 0.62, 0.62, 1];
+          if (card.hintUntil > now) tint = [0.82, 0.90, 1.18, 1];
+          drawRect(card.x, card.y, card.w, card.h, card.texture, tint);
+        });
+        requestAnimationFrame(render);
+      }
+
+      function drawNotebookBackground() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        for (let y = 0; y < h; y += 34) {
+          drawRect(0, y, w, 1, whiteTexture, [0.70, 0.82, 0.86, 0.10]);
+        }
+        for (let x = 42; x < w; x += 96) {
+          drawRect(x, 0, 1, h, whiteTexture, [0.95, 0.60, 0.42, 0.045]);
+        }
+      }
+
+      function cardAt(px, py) {
+        return state.cards.find((card) => !card.matched && px >= card.x && px <= card.x + card.w && py >= card.y && py <= card.y + card.h);
+      }
+
+      canvas.addEventListener("pointermove", (event) => {
+        const rect = canvas.getBoundingClientRect();
+        canvas.style.cursor = cardAt(event.clientX - rect.left, event.clientY - rect.top) ? "pointer" : "default";
+      });
+
+      function handlePick(card) {
+        if (!state.selected) {
+          state.selected = card;
+          setMessage(card.type === "en" ? `请选择“${card.text}”的中文释义。` : `请选择“${card.text}”对应的英文。`);
+          return;
+        }
+        if (state.selected === card) {
+          state.selected = null;
+          setMessage("已取消选择，请重新选择一组英汉配对。");
+          return;
+        }
+        state.attempts += 1;
+        const first = state.selected;
+        state.selected = null;
+        if (first.pair === card.pair && first.type !== card.type) {
+          playCorrectSound();
+          first.matched = true;
+          card.matched = true;
+          state.correct += 1;
+          state.combo += 1;
+          state.matched += 1;
+          const en = first.type === "en" ? first.text : card.text;
+          const cn = first.type === "cn" ? first.text : card.text;
+          setMessage(`正确：${en} = ${cn}。连击 ${state.combo}！`);
+          if (state.matched >= state.target) {
+            setTimeout(() => finishLevel(), 350);
+          }
+        } else {
+          playWrongSound();
+          state.combo = 0;
+          first.wrongUntil = performance.now() + 700;
+          card.wrongUntil = performance.now() + 700;
+          const correctCard = state.cards.find((item) => item.pair === first.pair && item.type !== first.type && !item.matched);
+          if (correctCard) correctCard.hintUntil = performance.now() + 1300;
+          setMessage("还不对，已帮你短暂标出正确搭档。这个词会进入错词复习。", true);
+        }
+        updateHud();
+      }
+
+      function finishLevel() {
+        const acc = state.attempts ? Math.round((state.correct / state.attempts) * 100) : 100;
+        const star = acc >= 90 ? "三星" : acc >= 75 ? "二星" : "一星";
+        setMessage(`本关完成：${star}，正确率 ${acc}%。下一局会切换匹配方向。`);
+        setTimeout(() => startGame(state.stage), 1800);
+      }
+
+      function updateHud() {
+        const acc = state.attempts ? Math.round((state.correct / state.attempts) * 100) : 100;
+        document.getElementById("versionText").textContent = versionNames[state.version];
+        document.getElementById("stageText").textContent = gradeNames[state.stage];
+        document.getElementById("targetText").textContent = `${state.matched}/${state.target}`;
+        document.getElementById("accuracyText").textContent = `${acc}%`;
+        document.getElementById("comboText").textContent = state.combo;
+        document.getElementById("modeText").textContent = `${modeList[state.modeIndex]}模式：${versionNames[state.version]} ${gradeNames[state.stage]}词库练习，正确配对即可消除。`;
+      }
+
+      function setMessage(text, danger = false) {
+        const el = document.getElementById("message");
+        el.textContent = text;
+        el.style.borderColor = danger ? "rgba(217, 74, 74, 0.45)" : "rgba(98, 70, 38, 0.18)";
+        el.style.color = danger ? "#9e2f2f" : "#163047";
+      }
+
+      function showHint() {
+        const pair = state.cards.find((card) => !card.matched);
+        if (!pair) return;
+        state.cards.filter((card) => card.pair === pair.pair).forEach((card) => {
+          card.hintUntil = performance.now() + 1800;
+        });
+        setMessage("提示：蓝色高亮的两张卡是一组正确英汉配对。使用提示会降低练习挑战。");
+      }
+
+      function speakSelected() {
+        const card = state.selected || state.cards.find((item) => !item.matched && item.type === "en");
+        if (!card) return;
+        const en = card.type === "en" ? card.text : (state.cards.find((item) => item.pair === card.pair && item.type === "en") || card).text;
+        if ("speechSynthesis" in window) {
+          const utter = new SpeechSynthesisUtterance(en);
+          utter.lang = "en-US";
+          utter.rate = 0.82;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(utter);
+          setMessage(`正在播放发音：${en}`);
+        } else {
+          setMessage("当前浏览器不支持发音播放。", true);
+        }
+      }
+
+      canvas.addEventListener("pointerdown", (event) => {
+        const rect = canvas.getBoundingClientRect();
+        const card = cardAt(event.clientX - rect.left, event.clientY - rect.top);
+        if (card) handlePick(card);
+      });
+
+      document.querySelectorAll("[data-version]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-version]").forEach((item) => item.classList.remove("active"));
+          btn.classList.add("active");
+          state.version = btn.dataset.version;
+          startGame(state.stage);
+        });
+      });
+
+      document.querySelectorAll("[data-grade]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-grade]").forEach((item) => item.classList.remove("active"));
+          btn.classList.add("active");
+          startGame(btn.dataset.grade);
+        });
+      });
+      document.getElementById("hintBtn").addEventListener("click", showHint);
+      document.getElementById("soundBtn").addEventListener("click", speakSelected);
+      document.getElementById("resetBtn").addEventListener("click", () => startGame(state.stage));
+      window.addEventListener("resize", resize);
+
+      startGame("g1");
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
